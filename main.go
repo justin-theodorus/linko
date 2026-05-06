@@ -44,9 +44,9 @@ func initializeLogger(logFile string) (*slog.Logger, closeFunc, error) {
         return nil, nil, err
     }
     bufferedFile := bufio.NewWriterSize(f, 8192)
-    fileHandler := slog.NewTextHandler(bufferedFile, &slog.HandlerOptions{
-        Level: slog.LevelInfo,
-    })
+	fileHandler := slog.NewJSONHandler(bufferedFile, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	})
     close := func() error {
         if err := bufferedFile.Flush(); err != nil {
             return err
