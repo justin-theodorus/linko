@@ -97,3 +97,4 @@ func run(ctx context.Context, cancel context.CancelFunc, httpPort int, dataDir s
 	}
 	return 0
 }
+
