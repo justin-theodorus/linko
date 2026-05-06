@@ -30,25 +30,39 @@ func main() {
 	os.Exit(status)
 }
 
-func initializeLogger() (*log.Logger, error) {
-    logFile := os.Getenv("LINKO_LOG_FILE")
+type closeFunc func() error
+
+func initializeLogger(logFile string) (*log.Logger, closeFunc, error) {
     if logFile == "" {
-        return log.New(os.Stderr, "", log.LstdFlags), nil
+        noop := func() error { return nil }
+        return log.New(os.Stderr, "", log.LstdFlags), noop, nil
     }
     f, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
     if err != nil {
-        return nil, fmt.Errorf("failed to open log file: %w", err)
+        return nil, nil, err
     }
-	bufferedFile := bufio.NewWriterSize(f, 8192) 
-    return log.New(io.MultiWriter(os.Stderr, bufferedFile), "", log.LstdFlags), nil
+    bufferedFile := bufio.NewWriterSize(f, 8192)
+    close := func() error {
+        if err := bufferedFile.Flush(); err != nil {
+            return err
+        }
+        return f.Close()
+    }
+    return log.New(io.MultiWriter(os.Stderr, bufferedFile), "", log.LstdFlags), close, nil
 }
 
 func run(ctx context.Context, cancel context.CancelFunc, httpPort int, dataDir string) int {
-	logger, err := initializeLogger()
+	logFile := os.Getenv("LINKO_LOG_FILE")
+	logger, closeLogger, err := initializeLogger(logFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to initialize logger: %v\n", err)
 		return 1
 	}
+	defer func() {
+		if err := closeLogger(); err != nil {
+			fmt.Fprintf(os.Stderr, "failed to close logger: %v\n", err)
+		}
+	}()
 
 	st, err := store.New(dataDir, logger)
 	if err != nil {
