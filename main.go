@@ -8,6 +8,8 @@ import (
 	"syscall"
 	"time"
 	"log"
+	"io"
+	"bufio"
 	"fmt"
 
 	"boot.dev/linko/internal/store"
@@ -28,22 +30,33 @@ func main() {
 	os.Exit(status)
 }
 
-func run(ctx context.Context, cancel context.CancelFunc, httpPort int, dataDir string) int {
-	accessFile, err := os.OpenFile("linko.access.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to open log file: %v\n", err)
-		return 1
-	}
-	defer accessFile.Close()
-	accessLogger := log.New(accessFile, "INFO: ", log.LstdFlags)
-	stdLogger := log.New(os.Stderr, "DEBUG: ", log.LstdFlags)
+func initializeLogger() (*log.Logger, error) {
+    logFile := os.Getenv("LINKO_LOG_FILE")
+    if logFile == "" {
+        return log.New(os.Stderr, "", log.LstdFlags), nil
+    }
+    f, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+    if err != nil {
+        return nil, fmt.Errorf("failed to open log file: %w", err)
+    }
+	bufferedFile := bufio.NewWriterSize(f, 8192) 
+    return log.New(io.MultiWriter(os.Stderr, bufferedFile), "", log.LstdFlags), nil
+}
 
-	st, err := store.New(dataDir, stdLogger)
+func run(ctx context.Context, cancel context.CancelFunc, httpPort int, dataDir string) int {
+	logger, err := initializeLogger()
 	if err != nil {
-		stdLogger.Printf("failed to create store: %v\n", err)
+		fmt.Fprintf(os.Stderr, "failed to initialize logger: %v\n", err)
 		return 1
 	}
-	s := newServer(*st, httpPort, cancel, accessLogger)
+
+	st, err := store.New(dataDir, logger)
+	if err != nil {
+		logger.Printf("failed to create store: %v\n", err)
+		return 1
+	}
+	
+	s := newServer(*st, httpPort, cancel, logger)
 	var serverErr error
 	go func() {
 		serverErr = s.start()
@@ -53,14 +66,14 @@ func run(ctx context.Context, cancel context.CancelFunc, httpPort int, dataDir s
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	stdLogger.Println("Linko is shutting down")
+	logger.Println("Linko is shutting down")
 
 	if err := s.shutdown(shutdownCtx); err != nil {
-		stdLogger.Printf("failed to shutdown server: %v\n", err)
+		logger.Printf("failed to shutdown server: %v\n", err)
 		return 1
 	}
 	if serverErr != nil {
-		stdLogger.Printf("server error: %v\n", serverErr)
+		logger.Printf("server error: %v\n", serverErr)
 		return 1
 	}
 	return 0
