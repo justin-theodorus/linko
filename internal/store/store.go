@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"log/slog"
 	"path/filepath"
 	"strings"
-	"log"
 )
 
 type ShortURL struct {
@@ -28,11 +28,11 @@ const (
 )
 
 type Store struct {
-	dir string
-	logger *log.Logger
+	dir    string
+	logger *slog.Logger
 }
 
-func New(dir string, logger *log.Logger) (*Store, error) {
+func New(dir string, logger *slog.Logger) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func (s *Store) Lookup(_ context.Context, short string) (string, error) {
 		return "", ErrNotFound
 	}
 	if err != nil {
-		s.logger.Printf("failed to read %s: %v\n", shortcodeFilepath, err)
+		s.logger.Error("failed to read file", "path", shortcodeFilepath, "error", err)
 		return "", err
 	}
 	return string(data), nil

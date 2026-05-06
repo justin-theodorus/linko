@@ -1,16 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"flag"
+	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
-	"log"
-	"io"
-	"bufio"
-	"fmt"
 
 	"boot.dev/linko/internal/store"
 )
@@ -32,23 +31,29 @@ func main() {
 
 type closeFunc func() error
 
-func initializeLogger(logFile string) (*log.Logger, closeFunc, error) {
+func initializeLogger(logFile string) (*slog.Logger, closeFunc, error) {
+    stderrHandler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
+        Level: slog.LevelDebug,
+    })
     if logFile == "" {
         noop := func() error { return nil }
-        return log.New(os.Stderr, "", log.LstdFlags), noop, nil
+        return slog.New(stderrHandler), noop, nil
     }
     f, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
     if err != nil {
         return nil, nil, err
     }
     bufferedFile := bufio.NewWriterSize(f, 8192)
+    fileHandler := slog.NewTextHandler(bufferedFile, &slog.HandlerOptions{
+        Level: slog.LevelInfo,
+    })
     close := func() error {
         if err := bufferedFile.Flush(); err != nil {
             return err
         }
         return f.Close()
     }
-    return log.New(io.MultiWriter(os.Stderr, bufferedFile), "", log.LstdFlags), close, nil
+	return slog.New(slog.NewMultiHandler(stderrHandler, fileHandler)), close, nil
 }
 
 func run(ctx context.Context, cancel context.CancelFunc, httpPort int, dataDir string) int {
@@ -66,10 +71,10 @@ func run(ctx context.Context, cancel context.CancelFunc, httpPort int, dataDir s
 
 	st, err := store.New(dataDir, logger)
 	if err != nil {
-		logger.Printf("failed to create store: %v\n", err)
+		logger.Error("failed to create store", "error", err)
 		return 1
 	}
-	
+
 	s := newServer(*st, httpPort, cancel, logger)
 	var serverErr error
 	go func() {
@@ -80,14 +85,14 @@ func run(ctx context.Context, cancel context.CancelFunc, httpPort int, dataDir s
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	logger.Println("Linko is shutting down")
+	logger.Debug("Linko is shutting down")
 
 	if err := s.shutdown(shutdownCtx); err != nil {
-		logger.Printf("failed to shutdown server: %v\n", err)
+		logger.Error("failed to shutdown server", "error", err)
 		return 1
 	}
 	if serverErr != nil {
-		logger.Printf("server error: %v\n", serverErr)
+		logger.Error("server error", "error", serverErr)
 		return 1
 	}
 	return 0
