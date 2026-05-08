@@ -18,8 +18,13 @@ import (
 	"boot.dev/linko/internal/store"
 	"github.com/lmittmann/tint"
 	"github.com/mattn/go-isatty"
-	"gopkg.in/natefinch/lumberjack.v2"
 	pkgerr "github.com/pkg/errors"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
+	"gopkg.in/natefinch/lumberjack.v2"
 )
 
 
@@ -36,6 +41,8 @@ func main() {
 	cancel()
 	os.Exit(status)
 }
+
+var tracer trace.Tracer
 
 type closeFunc func() error
 
@@ -100,6 +107,24 @@ func replaceAttr(_ []string, a slog.Attr) slog.Attr {
 	return a
 }
 
+func initTracing(ctx context.Context) (func(context.Context) error, error) {
+	exp, err := otlptracegrpc.New(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithBatcher(exp,
+			sdktrace.WithBatchTimeout(2*time.Second),
+		),
+		sdktrace.WithResource(resource.Default()),
+	)
+
+	otel.SetTracerProvider(tp)
+	tracer = otel.Tracer("boot.dev/linko")
+	return tp.Shutdown, nil
+}
+
 func initializeLogger(logFile string) (*slog.Logger, closeFunc, error) {
 	isTerminal := isatty.IsTerminal(os.Stderr.Fd()) || isatty.IsCygwinTerminal(os.Stderr.Fd())
 	stderrHandler := tint.NewHandler(os.Stderr, &tint.Options{
@@ -129,6 +154,13 @@ func initializeLogger(logFile string) (*slog.Logger, closeFunc, error) {
 }
 
 func run(ctx context.Context, cancel context.CancelFunc, httpPort int, dataDir string) int {
+	shutdownTracing, err := initTracing(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to initialize tracing: %v\n", err)
+		return 1
+	}
+	defer shutdownTracing(context.Background())
+
 	logFile := os.Getenv("LINKO_LOG_FILE")
 	logger, closeLogger, err := initializeLogger(logFile)
 	if err != nil {

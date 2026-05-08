@@ -1,0 +1,36 @@
+File: linko
+Type: inuse_space
+Time: 2026-05-08 15:59:03 +08
+Duration: 30s, Total samples = 2982.85kB 
+Showing nodes accounting for 1177.68kB, 39.48% of 2982.85kB total
+      flat  flat%   sum%        cum   cum%
+ 1568.09kB 52.57% 52.57%  1568.09kB 52.57%  internal/bytealg.MakeNoZero
+ -902.59kB 30.26% 22.31%  -902.59kB 30.26%  compress/flate.NewWriter (inline)
+  512.17kB 17.17% 39.48%   512.17kB 17.17%  net/textproto.MIMEHeader.Set (inline)
+         0     0% 39.48%  -902.59kB 30.26%  compress/gzip.(*Writer).Write
+         0     0% 39.48%  -902.59kB 30.26%  internal/profile.(*Profile).Write
+         0     0% 39.48%  2080.27kB 69.74%  main.(*server).handlerRedirect
+         0     0% 39.48%   512.17kB 17.17%  main.checkDestination
+         0     0% 39.48%  -902.59kB 30.26%  main.newServer.(*server).authMiddleware.func5
+         0     0% 39.48%  1177.68kB 39.48%  main.newServer.metricsMiddleware.func2
+         0     0% 39.48%  1177.68kB 39.48%  main.newServer.newServer.requestLogger.func1.func4
+         0     0% 39.48%  1177.68kB 39.48%  main.newServer.requestIDMiddleware.func3
+         0     0% 39.48%   512.17kB 17.17%  net/http.(*Client).Do (inline)
+         0     0% 39.48%   512.17kB 17.17%  net/http.(*Client).Get
+         0     0% 39.48%   512.17kB 17.17%  net/http.(*Client).do
+         0     0% 39.48%   512.17kB 17.17%  net/http.(*Client).send
+         0     0% 39.48%  1177.68kB 39.48%  net/http.(*ServeMux).ServeHTTP
+         0     0% 39.48%   512.17kB 17.17%  net/http.(*Transport).RoundTrip
+         0     0% 39.48%   512.17kB 17.17%  net/http.(*Transport).roundTrip
+         0     0% 39.48%  1177.68kB 39.48%  net/http.(*conn).serve
+         0     0% 39.48%   512.17kB 17.17%  net/http.(*persistConn).roundTrip
+         0     0% 39.48%  1177.68kB 39.48%  net/http.HandlerFunc.ServeHTTP
+         0     0% 39.48%   512.17kB 17.17%  net/http.Header.Set (inline)
+         0     0% 39.48%   512.17kB 17.17%  net/http.send
+         0     0% 39.48%  1177.68kB 39.48%  net/http.serverHandler.ServeHTTP
+         0     0% 39.48%  -902.59kB 30.26%  net/http/pprof.Index
+         0     0% 39.48%  -902.59kB 30.26%  net/http/pprof.handler.ServeHTTP
+         0     0% 39.48%  -902.59kB 30.26%  net/http/pprof.handler.serveDeltaProfile
+         0     0% 39.48%  1568.09kB 52.57%  strings.(*Builder).Grow
+         0     0% 39.48%  1568.09kB 52.57%  strings.(*Builder).grow
+         0     0% 39.48%  1568.09kB 52.57%  strings.Repeat
