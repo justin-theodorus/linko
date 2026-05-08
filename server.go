@@ -29,6 +29,30 @@ func generateRequestID() string {
 	return hex.EncodeToString(b)
 }
 
+func redactIP(address string) string {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		host = address
+	}
+
+	ip := net.ParseIP(host)
+	if ip == nil || ip.To4() == nil {
+		return address
+	}
+
+	lastDot := -1
+	for i := len(host) - 1; i >= 0; i-- {
+		if host[i] == '.' {
+			lastDot = i
+			break
+		}
+	}
+	if lastDot == -1 {
+		return address
+	}
+	return host[:lastDot] + ".x"
+}
+
 func newServer(store store.Store, port int, cancel context.CancelFunc, logger *slog.Logger) *server {
 	mux := http.NewServeMux()
 
@@ -142,7 +166,7 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 				"request_id", requestID,
 				"method", r.Method,
 				"path", r.URL.Path,
-				"client_ip", r.RemoteAddr,
+				"client_ip", redactIP(r.RemoteAddr),
 				slog.Duration("duration", time.Since(start)),
 				slog.Int("request_body_bytes", spyReader.bytesRead),
 				slog.Int("response_status", spyWriter.statusCode),

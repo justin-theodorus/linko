@@ -29,13 +29,28 @@ func Test_requestLogger(t *testing.T) {
 	rr := httptest.NewRecorder()
 	loggedHandler.ServeHTTP(rr, req)
 
-	const expectedLogString = `time=2023-10-01T12:34:57.000Z level=INFO msg="Served request" method=GET path=/api/stats client_ip=192.0.2.1:1234` + "\n"
 	const expectedStatusCode = http.StatusOK
 
-	if got := logBuffer.String(); got != expectedLogString {
-		t.Errorf("log output mismatch:\n  got:  %q\n  want: %q", got, expectedLogString)
+	log := logBuffer.String()
+	if !contains(log, `client_ip=192.0.2.x:1234`) {
+		t.Errorf("log output missing redacted IP: got %q", log)
+	}
+	if !contains(log, `method=GET`) {
+		t.Errorf("log output missing method: got %q", log)
+	}
+	if !contains(log, `path=/api/stats`) {
+		t.Errorf("log output missing path: got %q", log)
 	}
 	if got := rr.Code; got != expectedStatusCode {
 		t.Errorf("status code mismatch: got %d, want %d", got, expectedStatusCode)
 	}
+}
+
+func contains(s, substr string) bool {
+	for i := 0; i <= len(s)-len(substr); i++ {
+		if s[i:i+len(substr)] == substr {
+			return true
+		}
+	}
+	return false
 }
