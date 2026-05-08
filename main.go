@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -15,6 +14,9 @@ import (
 	"boot.dev/linko/internal/build"
 	"boot.dev/linko/internal/linkoerr"
 	"boot.dev/linko/internal/store"
+	"github.com/lmittmann/tint"
+	"github.com/mattn/go-isatty"
+	"gopkg.in/natefinch/lumberjack.v2"
 	pkgerr "github.com/pkg/errors"
 )
 
@@ -84,28 +86,29 @@ func replaceAttr(_ []string, a slog.Attr) slog.Attr {
 }
 
 func initializeLogger(logFile string) (*slog.Logger, closeFunc, error) {
-	stderrHandler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
+	isTerminal := isatty.IsTerminal(os.Stderr.Fd()) || isatty.IsCygwinTerminal(os.Stderr.Fd())
+	stderrHandler := tint.NewHandler(os.Stderr, &tint.Options{
 		Level:       slog.LevelDebug,
 		ReplaceAttr: replaceAttr,
+		NoColor:     !isTerminal,
 	})
 	if logFile == "" {
 		noop := func() error { return nil }
 		return slog.New(stderrHandler), noop, nil
 	}
-	f, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
-	if err != nil {
-		return nil, nil, err
+	fileWriter := &lumberjack.Logger{
+		Filename:   logFile,
+		MaxSize:    1, // megabytes
+		MaxBackups: 3,
+		MaxAge:     28, // days
+		Compress:   true,
 	}
-	bufferedFile := bufio.NewWriterSize(f, 8192)
-	fileHandler := slog.NewJSONHandler(bufferedFile, &slog.HandlerOptions{
+	fileHandler := slog.NewJSONHandler(fileWriter, &slog.HandlerOptions{
 		Level:       slog.LevelInfo,
 		ReplaceAttr: replaceAttr,
 	})
 	close := func() error {
-		if err := bufferedFile.Flush(); err != nil {
-			return err
-		}
-		return f.Close()
+		return fileWriter.Close()
 	}
 	return slog.New(slog.NewMultiHandler(stderrHandler, fileHandler)), close, nil
 }
