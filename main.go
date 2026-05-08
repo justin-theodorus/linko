@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"boot.dev/linko/internal/linkoerr"
 	"boot.dev/linko/internal/store"
 	pkgerr "github.com/pkg/errors"
 )
@@ -38,19 +39,45 @@ type stackTracer interface {
 	StackTrace() pkgerr.StackTrace
 }
 
+type multiError interface {
+	error
+	Unwrap() []error
+}
+
+func errorAttrs(err error) []slog.Attr {
+	var attrs []slog.Attr
+	attrs = append(attrs, slog.String("message", err.Error()))
+	for _, attr := range linkoerr.Attrs(err) {
+		attrs = append(attrs, attr)
+	}
+	if stackErr, ok := errors.AsType[stackTracer](err); ok {
+		attrs = append(attrs, slog.String("stack_trace", fmt.Sprintf("%+v", stackErr.StackTrace())))
+	}
+	return attrs
+}
+
 func replaceAttr(_ []string, a slog.Attr) slog.Attr {
 	if a.Key == "error" {
 		err, ok := a.Value.Any().(error)
 		if !ok {
 			return a
 		}
-		if stackErr, ok := errors.AsType[stackTracer](err); ok {
-			return slog.Group("error",
-				slog.String("message", stackErr.Error()),
-				slog.String("stack_trace", fmt.Sprintf("%+v", stackErr.StackTrace())),
-			)
+		if multiErr, ok := errors.AsType[multiError](err); ok {
+			var args []any
+			for i, e := range multiErr.Unwrap() {
+				var subArgs []any
+				for _, attr := range errorAttrs(e) {
+					subArgs = append(subArgs, attr)
+				}
+				args = append(args, slog.Group(fmt.Sprintf("error_%d", i+1), subArgs...))
+			}
+			return slog.Group("errors", args...)
 		}
-		return slog.String("error", err.Error())
+		var errArgs []any
+		for _, attr := range errorAttrs(err) {
+			errArgs = append(errArgs, attr)
+		}
+		return slog.Group("error", errArgs...)
 	}
 	return a
 }
