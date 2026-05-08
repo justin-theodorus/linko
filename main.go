@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"boot.dev/linko/internal/store"
+	pkgerr "github.com/pkg/errors"
 )
 
 
@@ -31,28 +33,52 @@ func main() {
 
 type closeFunc func() error
 
+type stackTracer interface {
+	error
+	StackTrace() pkgerr.StackTrace
+}
+
+func replaceAttr(_ []string, a slog.Attr) slog.Attr {
+	if a.Key == "error" {
+		err, ok := a.Value.Any().(error)
+		if !ok {
+			return a
+		}
+		if stackErr, ok := errors.AsType[stackTracer](err); ok {
+			return slog.Group("error",
+				slog.String("message", stackErr.Error()),
+				slog.String("stack_trace", fmt.Sprintf("%+v", stackErr.StackTrace())),
+			)
+		}
+		return slog.String("error", err.Error())
+	}
+	return a
+}
+
 func initializeLogger(logFile string) (*slog.Logger, closeFunc, error) {
-    stderrHandler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
-        Level: slog.LevelDebug,
-    })
-    if logFile == "" {
-        noop := func() error { return nil }
-        return slog.New(stderrHandler), noop, nil
-    }
-    f, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
-    if err != nil {
-        return nil, nil, err
-    }
-    bufferedFile := bufio.NewWriterSize(f, 8192)
-	fileHandler := slog.NewJSONHandler(bufferedFile, &slog.HandlerOptions{
-		Level: slog.LevelInfo,
+	stderrHandler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
+		Level:       slog.LevelDebug,
+		ReplaceAttr: replaceAttr,
 	})
-    close := func() error {
-        if err := bufferedFile.Flush(); err != nil {
-            return err
-        }
-        return f.Close()
-    }
+	if logFile == "" {
+		noop := func() error { return nil }
+		return slog.New(stderrHandler), noop, nil
+	}
+	f, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+	if err != nil {
+		return nil, nil, err
+	}
+	bufferedFile := bufio.NewWriterSize(f, 8192)
+	fileHandler := slog.NewJSONHandler(bufferedFile, &slog.HandlerOptions{
+		Level:       slog.LevelInfo,
+		ReplaceAttr: replaceAttr,
+	})
+	close := func() error {
+		if err := bufferedFile.Flush(); err != nil {
+			return err
+		}
+		return f.Close()
+	}
 	return slog.New(slog.NewMultiHandler(stderrHandler, fileHandler)), close, nil
 }
 
